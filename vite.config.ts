@@ -1,9 +1,34 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 
+/**
+ * Custom Vite plugin that emits `dist/version.json` during production builds.
+ * Allows the running client to detect new deployments by comparing its
+ * compiled `__APP_VERSION__` against the latest `/version.json`.
+ */
+function versionJsonPlugin(version: string): Plugin {
+  return {
+    name: "liyanage-version-json",
+    apply: "build",
+    generateBundle() {
+      this.emitFile({
+        type: "asset",
+        fileName: "version.json",
+        source: JSON.stringify({ version }, null, 2),
+      });
+    },
+  };
+}
+
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ mode }) => {
+  const buildVersion = Date.now().toString();
+
+  return {
+    define: {
+      __APP_VERSION__: JSON.stringify(buildVersion),
+    },
   server: {
     host: "::",
     port: 5173,
@@ -52,6 +77,9 @@ export default defineConfig(({ mode }) => ({
     outDir: "dist",
     rollupOptions: {
       output: {
+        entryFileNames: "assets/[name]-[hash].js",
+        chunkFileNames: "assets/[name]-[hash].js",
+        assetFileNames: "assets/[name]-[hash].[ext]",
         manualChunks: {
           // React core
           'react-vendor': ['react', 'react-dom', 'react-router-dom'],
@@ -121,10 +149,11 @@ export default defineConfig(({ mode }) => ({
       },
     },
   },
-  plugins: [react()],
+  plugins: [react(), versionJsonPlugin(buildVersion)],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
     },
   },
-}));
+  };
+});

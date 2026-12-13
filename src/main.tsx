@@ -3,6 +3,7 @@ import "./global.css";
 import { createRoot } from "react-dom/client";
 import { Suspense } from "react";
 import { lazyWithRetry } from "./utils/lazyWithRetry";
+import { initVersionCheck } from "./utils/versionCheck";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
@@ -128,5 +129,7 @@ const App = () => (
     </TooltipProvider>
   </QueryClientProvider>
 );
+
+initVersionCheck();
 
 createRoot(document.getElementById("root")!).render(<App />);
