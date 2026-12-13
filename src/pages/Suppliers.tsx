@@ -1,9 +1,8 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { useTheme } from '../contexts/ThemeContext';
 import { useIsMobile } from '../hooks/use-mobile';
-import { useLoading } from '../contexts/LoadingContext';
 import { Supplier } from '../types';
 import api from '../lib/api';
 import { 
@@ -33,7 +32,6 @@ import { cn } from '../lib/utils';
 export default function SuppliersPage() {
   const { t } = useTranslation();
   const { theme } = useTheme();
-  const { startLoading, finishLoading } = useLoading();
   const navigate = useNavigate();
   const isDark = theme === 'dark';
   const isMobile = useIsMobile();
@@ -62,12 +60,11 @@ export default function SuppliersPage() {
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState<boolean>(false);
   const [supplierToDelete, setSupplierToDelete] = useState<Supplier | null>(null);
+  const [isDeletingSupplier, setIsDeletingSupplier] = useState<boolean>(false);
+  const hasMountedRef = useRef<boolean>(false);
 
   // ── Fetch Suppliers from Live Backend ──
-  const fetchSuppliers = useCallback(async (isInitial = false) => {
-    if (isInitial) {
-      startLoading('Loading supplier directory & ledgers...');
-    }
+  const fetchSuppliers = useCallback(async () => {
     setIsLoadingSuppliers(true);
     try {
       const res = await api.get<{
@@ -87,60 +84,27 @@ export default function SuppliersPage() {
       toast.error(err?.message || 'Failed to load suppliers from server');
     } finally {
       setIsLoadingSuppliers(false);
-      if (isInitial) {
-        finishLoading();
-      }
     }
-  }, [supplierSearch, startLoading, finishLoading]);
+  }, [supplierSearch]);
 
-  // Initial Route Load synchronization
+  // Initial load (immediate) + debounced search updates (250ms) without duplicate mount requests
   useEffect(() => {
-    let mounted = true;
-    const loadInitialData = async () => {
-      startLoading('Loading supplier directory & ledgers...');
-      setIsLoadingSuppliers(true);
-      try {
-        const res = await api.get<{
-          data: Supplier[];
-          meta: any;
-          summary: { totalOutstanding: number; totalStartingBalance: number };
-        }>('/suppliers', undefined, true);
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      fetchSuppliers();
+      return;
+    }
 
-        if (mounted && res && res.data) {
-          setSuppliers(res.data);
-          if (res.summary) {
-            setSupplierSummary(res.summary);
-          }
-        }
-      } catch (err: any) {
-        console.error('Failed to fetch initial suppliers:', err);
-      } finally {
-        if (mounted) {
-          setIsLoadingSuppliers(false);
-          finishLoading();
-        }
-      }
-    };
-
-    loadInitialData();
-
-    return () => {
-      mounted = false;
-    };
-  }, [startLoading, finishLoading]);
-
-  // Debounced search effect for non-initial searches
-  useEffect(() => {
     const timer = setTimeout(() => {
-      fetchSuppliers(false);
+      fetchSuppliers();
     }, 250);
     return () => clearTimeout(timer);
-  }, [supplierSearch]);
+  }, [fetchSuppliers]);
 
   // ── Live Optimistic State Refresh on Settlement / Updates ──
   useEffect(() => {
     const handleSync = () => {
-      fetchSuppliers(false);
+      fetchSuppliers();
     };
     window.addEventListener('balance-updated', handleSync);
     window.addEventListener('supplier-updated', handleSync);
@@ -185,6 +149,7 @@ export default function SuppliersPage() {
 
   const handleConfirmDelete = async () => {
     if (!supplierToDelete) return;
+    setIsDeletingSupplier(true);
     try {
       await api.delete(`/suppliers/${supplierToDelete.id}`);
       toast.success(`Supplier "${supplierToDelete.name}" deleted successfully`);
@@ -192,6 +157,7 @@ export default function SuppliersPage() {
     } catch (err: any) {
       toast.error(err?.message || 'Failed to delete supplier');
     } finally {
+      setIsDeletingSupplier(false);
       setIsDeleteModalOpen(false);
       setSupplierToDelete(null);
     }
@@ -590,6 +556,7 @@ export default function SuppliersPage() {
         title={t('suppliers.deleteSupplierConfirmTitle', 'Delete Supplier')}
         message={t('suppliers.deleteSupplierConfirmMessage', 'Are you sure you want to delete "{{name}}"? All associated historical records will be safely handled.', { name: supplierToDelete?.name })}
         onConfirm={handleConfirmDelete}
+        isLoading={isDeletingSupplier}
         onCancel={() => {
           setIsDeleteModalOpen(false);
           setSupplierToDelete(null);

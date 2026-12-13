@@ -14,6 +14,7 @@ import api from '../lib/api';
 import { ProductTable } from '../components/ProductTable';
 import { ProductFormModal } from '../components/ProductFormModal';
 import { TableSkeleton } from '../components/ui/TableSkeleton';
+import { CardSkeleton } from '../components/ui/CardSkeleton';
 
 export const Products: React.FC = () => {
   const { t } = useTranslation();
@@ -82,30 +83,34 @@ export const Products: React.FC = () => {
         </div>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-4 gap-2">
-        {[
-          { label: 'Total Items', value: stats.total, icon: Box, color: 'blue' },
-          { label: 'Low Stock', value: stats.lowStock, icon: AlertTriangle, color: 'yellow' },
-          { label: 'Out of Stock', value: stats.outOfStock, icon: XCircle, color: 'red' },
-          { label: 'Inventory Value', value: `Rs.${(stats.totalValue / 1000000).toFixed(1)}M`, icon: BarChart3, color: 'green' },
-        ].map((item, i) => {
-          const Icon = item.icon;
-          return (
-            <div key={i} className={`p-3 rounded-lg border ${isDark ? 'bg-slate-800/30 border-slate-700/50' : 'bg-white border-slate-200 shadow-sm'}`}>
-              <div className="flex items-center gap-2">
-                <div className={`w-8 h-8 bg-${item.color}-500/10 rounded-lg flex items-center justify-center`}>
-                  <Icon className={`w-4 h-4 text-${item.color}-400`} />
-                </div>
-                <div>
-                  <p className={`text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>{item.value}</p>
-                  <p className={`text-[10px] ${isDark ? 'text-slate-500' : 'text-slate-500'}`}>{item.label}</p>
+      {/* Stats Cards — synchronized with actual inventory hydration */}
+      {isInventoryLoading ? (
+        <CardSkeleton count={4} />
+      ) : (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          {[
+            { label: 'Total Items', value: stats.total, icon: Box, color: 'blue' },
+            { label: 'Low Stock', value: stats.lowStock, icon: AlertTriangle, color: 'yellow' },
+            { label: 'Out of Stock', value: stats.outOfStock, icon: XCircle, color: 'red' },
+            { label: 'Inventory Value', value: `Rs.${(stats.totalValue / 1000000).toFixed(1)}M`, icon: BarChart3, color: 'green' },
+          ].map((item, i) => {
+            const Icon = item.icon;
+            return (
+              <div key={i} className={`p-3 rounded-lg border ${isDark ? 'bg-slate-800/30 border-slate-700/50' : 'bg-white border-slate-200 shadow-sm'}`}>
+                <div className="flex items-center gap-2">
+                  <div className={`w-8 h-8 bg-${item.color}-500/10 rounded-lg flex items-center justify-center`}>
+                    <Icon className={`w-4 h-4 text-${item.color}-400`} />
+                  </div>
+                  <div>
+                    <p className={`text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>{item.value}</p>
+                    <p className={`text-[10px] ${isDark ? 'text-slate-500' : 'text-slate-500'}`}>{item.label}</p>
+                  </div>
                 </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Loading State */}
       {isInventoryLoading && (

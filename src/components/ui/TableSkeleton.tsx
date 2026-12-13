@@ -1,5 +1,6 @@
 import React from 'react';
 import { cn } from '@/lib/utils';
+import { useTheme } from '../../contexts/ThemeContext';
 
 export interface TableSkeletonProps {
   rows?: number;
@@ -15,9 +16,11 @@ export const TableSkeleton: React.FC<TableSkeletonProps> = ({
   columns = 6,
   showSummaryCards = false,
   showSearchFilter = false,
-  theme = 'dark',
+  theme: themeProp,
   className,
 }) => {
+  const { theme: contextTheme } = useTheme();
+  const theme = themeProp ?? contextTheme;
   const columnWidths = [
     'w-24 sm:w-32', // Code / ID
     'w-32 sm:w-48', // Primary Title / Name

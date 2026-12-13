@@ -127,7 +127,15 @@ export const QuickCheckout: React.FC = () => {
   const [searchParams] = useSearchParams();
   const isMobile = useIsMobile();
 
-  const { categories, inventoryItems, addInventoryItem, refreshCategories, updateInventoryItem } = useCatalog();
+  const {
+    categories,
+    inventoryItems,
+    isInventoryLoading,
+    isCategoriesLoading,
+    addInventoryItem,
+    refreshCategories,
+    updateInventoryItem,
+  } = useCatalog();
 
   // Derive flattenedProducts from mockProducts once for legacy product catalog
   const [products] = useState<Product[]>(() => mockProducts);
@@ -3744,7 +3752,18 @@ const formatCartPrice = (val: number | string | undefined | null): string => {
                   <div>
                     <div className="max-h-[290px] md:max-h-[310px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-700 scrollbar-track-transparent">
                       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5">
-                        {quickCheckoutCategories.map((cat) => {
+                        {isCategoriesLoading && quickCheckoutCategories.length === 0 ? (
+                          Array.from({ length: 10 }).map((_, idx) => (
+                            <div
+                              key={`cat-skel-${idx}`}
+                              className={`w-full aspect-square rounded-2xl border animate-pulse flex flex-col justify-end p-2.5 ${
+                                isDark ? 'bg-slate-800/50 border-slate-700/50' : 'bg-slate-100 border-slate-200'
+                              }`}
+                            >
+                              <div className={`h-3 w-3/4 rounded-full ${isDark ? 'bg-slate-700' : 'bg-slate-300'}`} />
+                            </div>
+                          ))
+                        ) : quickCheckoutCategories.map((cat) => {
                           const categoryProducts = categoryProductMap.get(cat.name) || [];
                           const isSelected = activeCategoryPopover === cat.name;
                           const displayName = getCategoryDisplayName(cat, cat.name);

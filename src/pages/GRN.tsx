@@ -1,8 +1,7 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../contexts/ThemeContext';
 import { useIsMobile } from '../hooks/use-mobile';
-import { useLoading } from '../contexts/LoadingContext';
 import { Supplier, GRN, GRNImageItem } from '../types';
 import api from '../lib/api';
 import { normalizeImageUrl, isPdfUrl } from '../utils/imageUtils';
@@ -35,7 +34,6 @@ import { cn } from '../lib/utils';
 export default function GRNPage() {
   const { t } = useTranslation();
   const { theme } = useTheme();
-  const { startLoading, finishLoading } = useLoading();
   const isDark = theme === 'dark';
   const isMobile = useIsMobile();
 
@@ -68,6 +66,8 @@ export default function GRNPage() {
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState<boolean>(false);
   const [grnToDelete, setGrnToDelete] = useState<GRN | null>(null);
+  const [isDeletingGrn, setIsDeletingGrn] = useState<boolean>(false);
+  const hasMountedGrnRef = useRef<boolean>(false);
 
   // Lightbox Viewer
   const [lightboxItems, setLightboxItems] = useState<(GRNImageItem | string)[] | null>(null);
@@ -120,56 +120,20 @@ export default function GRNPage() {
     }
   }, [grnSearch, grnStatusFilter, grnSupplierFilter]);
 
-  // Initial Route Load Synchronization
+  // Initial Route Load Synchronization (parallel fetch once on mount; filter updates only refetch GRNs)
   useEffect(() => {
-    let mounted = true;
-    const loadInitialData = async () => {
-      startLoading('Loading GRN records & supplier ledgers...');
-      setIsLoadingGrns(true);
-      setIsLoadingSuppliers(true);
-      try {
-        const [grnRes, supRes] = await Promise.all([
-          api.get<{
-            data: GRN[];
-            meta: any;
-            summary: { totalGrnValue: number; totalPaidValue: number; totalDueValue: number };
-          }>('/grns', undefined, true),
-          api.get<{ data: Supplier[] }>('/suppliers', { perPage: 200 }, true),
-        ]);
+    if (!hasMountedGrnRef.current) {
+      hasMountedGrnRef.current = true;
+      fetchGrns();
+      fetchSuppliers();
+      return;
+    }
 
-        if (mounted) {
-          if (grnRes && grnRes.data) {
-            setGrns(grnRes.data);
-            if (grnRes.summary) {
-              setGrnSummary(grnRes.summary);
-            }
-          }
-          if (supRes && supRes.data) {
-            setSuppliers(supRes.data);
-          }
-        }
-      } catch (err: any) {
-        console.error('Failed to fetch initial GRN data:', err);
-      } finally {
-        if (mounted) {
-          setIsLoadingGrns(false);
-          setIsLoadingSuppliers(false);
-          finishLoading();
-        }
-      }
-    };
-
-    loadInitialData();
-
-    return () => {
-      mounted = false;
-    };
-  }, [startLoading, finishLoading]);
-
-  // Subsequent Filter Updates (Non-blocking)
-  useEffect(() => {
-    fetchGrns();
-  }, [fetchGrns]);
+    const timer = setTimeout(() => {
+      fetchGrns();
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [fetchGrns, fetchSuppliers]);
 
   // ── Live Optimistic State Refresh on Settlement / Updates ──
   useEffect(() => {
@@ -221,6 +185,7 @@ export default function GRNPage() {
 
   const handleConfirmDelete = async () => {
     if (!grnToDelete) return;
+    setIsDeletingGrn(true);
     try {
       await api.delete(`/grns/${grnToDelete.id}`);
       toast.success(`GRN #${grnToDelete.grnNumber} deleted successfully`);
@@ -228,6 +193,7 @@ export default function GRNPage() {
     } catch (err: any) {
       toast.error(err?.message || 'Failed to delete GRN');
     } finally {
+      setIsDeletingGrn(false);
       setIsDeleteModalOpen(false);
       setGrnToDelete(null);
     }
@@ -729,6 +695,7 @@ export default function GRNPage() {
         title={t('grn.deleteConfirmTitle', 'Delete Goods Received Note')}
         message={t('grn.deleteConfirmMessage', 'Are you sure you want to delete GRN #{{number}}? The outstanding due balance of Rs. {{amount}} will be reversed from the supplier\'s balance.', { number: grnToDelete?.grnNumber, amount: Number(grnToDelete?.dueAmount || 0).toFixed(2) })}
         onConfirm={handleConfirmDelete}
+        isLoading={isDeletingGrn}
         onCancel={() => {
           setIsDeleteModalOpen(false);
           setGrnToDelete(null);

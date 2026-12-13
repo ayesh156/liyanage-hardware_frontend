@@ -18,6 +18,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from './ui/dropdown-menu';
+import { TableSkeleton } from './ui/TableSkeleton';
 
 const ROWS_PER_PAGE_OPTIONS = [10, 25, 50, 100];
 
@@ -143,12 +144,7 @@ export const CustomerTable: React.FC<CustomerTableProps> = ({
       {/* ── MAIN TABLE ── */}
       <div className={`rounded-lg border overflow-hidden ${isDark ? 'bg-slate-900/95 border-slate-700/50' : 'bg-white border-slate-200 shadow-sm'}`}>
         {loading ? (
-          <div className={`flex items-center justify-center py-12 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-            <div className="flex flex-col items-center gap-3">
-              <div className="w-8 h-8 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" />
-              <p className="text-xs">Loading customers...</p>
-            </div>
-          </div>
+          <TableSkeleton rows={8} columns={6} theme={isDark ? 'dark' : 'light'} showSummaryCards={false} showSearchFilter={false} />
         ) : (
           <>
             <div className="overflow-x-auto">

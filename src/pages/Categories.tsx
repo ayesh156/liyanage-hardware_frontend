@@ -58,6 +58,8 @@ export const Categories: React.FC = () => {
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isSavingCategory, setIsSavingCategory] = useState(false);
+  const [isDeletingCategory, setIsDeletingCategory] = useState(false);
   const [isDisplaySettingsOpen, setIsDisplaySettingsOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
   const [categoryProductsModalCategory, setCategoryProductsModalCategory] = useState<Category | null>(null);
@@ -187,20 +189,31 @@ export const Categories: React.FC = () => {
   };
 
   const handleSaveCategory = async (categoryData: Partial<Category>) => {
-    if (selectedCategory) {
-      await updateCategory(selectedCategory.id, categoryData);
-    } else {
-      await addCategory(categoryData);
+    setIsSavingCategory(true);
+    try {
+      if (selectedCategory) {
+        await updateCategory(selectedCategory.id, categoryData);
+      } else {
+        await addCategory(categoryData);
+      }
+      setIsFormModalOpen(false);
+    } finally {
+      setIsSavingCategory(false);
     }
-    setIsFormModalOpen(false);
   };
 
   const handleConfirmDelete = async () => {
-    if (selectedCategory) {
+    if (!selectedCategory) return;
+    setIsDeletingCategory(true);
+    try {
       await deleteCategory(selectedCategory.id);
+      setIsDeleteModalOpen(false);
+      setSelectedCategory(null);
+    } catch {
+      // deleteCategory already displays warning/error toast
+    } finally {
+      setIsDeletingCategory(false);
     }
-    setIsDeleteModalOpen(false);
-    setSelectedCategory(null);
   };
 
   // ── Inline cell save handler ──
@@ -470,14 +483,33 @@ export const Categories: React.FC = () => {
             </thead>
             <tbody className={`divide-y ${isDark ? 'divide-slate-700/40' : 'divide-slate-200'}`}>
               {isCategoriesLoading ? (
-                <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center">
-                    <div className="flex items-center justify-center gap-2">
-                      <div className="w-5 h-5 border-2 border-orange-500/30 border-t-orange-500 rounded-full animate-spin" />
-                      <span className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Loading categories...</span>
-                    </div>
-                  </td>
-                </tr>
+                <>
+                  {Array.from({ length: 8 }).map((_, rIdx) => (
+                    <tr
+                      key={rIdx}
+                      className={`animate-pulse ${
+                        isDark ? (rIdx % 2 === 0 ? 'bg-slate-900/40' : 'bg-slate-900/20') : rIdx % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'
+                      }`}
+                    >
+                      <td className="px-3 py-3">
+                        <div className="flex items-center gap-2.5">
+                          <div className={`w-8 h-8 rounded-lg ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
+                          <div className={`h-4 rounded-full w-32 ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
+                        </div>
+                      </td>
+                      <td className="px-3 py-3"><div className={`h-4 rounded-full w-24 ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} /></td>
+                      <td className="px-3 py-3"><div className={`h-4 rounded-full w-36 ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} /></td>
+                      <td className="px-3 py-3"><div className={`h-6 rounded-full w-16 mx-auto ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} /></td>
+                      <td className="px-3 py-3"><div className={`h-4 rounded-full w-12 mx-auto ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} /></td>
+                      <td className="px-3 py-3">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <div className={`h-7 w-7 rounded-lg ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
+                          <div className={`h-7 w-7 rounded-lg ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </>
               ) : paginatedCategories.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-12 text-center">
@@ -757,11 +789,13 @@ export const Categories: React.FC = () => {
         onSave={handleSaveCategory}
         category={selectedCategory}
         categories={categories}
+        isSubmitting={isSavingCategory}
       />
       <DeleteConfirmationModal
         isOpen={isDeleteModalOpen}
         onCancel={() => setIsDeleteModalOpen(false)}
         onConfirm={handleConfirmDelete}
+        isLoading={isDeletingCategory}
         title={t('categories.deleteCategory')}
         message={t('categories.deleteConfirmationMessage', { name: selectedCategory?.name })}
       />

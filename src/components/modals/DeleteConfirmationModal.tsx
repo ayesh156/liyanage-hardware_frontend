@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { AlertTriangle, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../../contexts/ThemeContext';
+import { LoadingSpinner } from '../ui/LoadingSpinner';
 
 interface DeleteConfirmationModalProps {
   isOpen: boolean;
@@ -40,7 +41,7 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
         margin: 0,
       }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onCancel();
+        if (e.target === e.currentTarget && !isLoading) onCancel();
       }}
     >
       <div className={`relative rounded-2xl max-w-md w-full shadow-2xl overflow-hidden border my-auto ${
@@ -86,8 +87,9 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
           <button
             onClick={onConfirm}
             disabled={isLoading}
-            className="flex-1 px-4 py-2.5 bg-gradient-to-r from-red-600 to-red-500 hover:from-red-700 hover:to-red-600 disabled:opacity-50 text-white rounded-xl font-medium transition-all"
+            className="flex-1 px-4 py-2.5 bg-gradient-to-r from-red-600 to-red-500 hover:from-red-700 hover:to-red-600 disabled:opacity-50 text-white rounded-xl font-medium transition-all flex items-center justify-center gap-2"
           >
+            {isLoading && <LoadingSpinner size="sm" />}
             {isLoading ? t('common.deleting') : t('common.delete')}
           </button>
           <button

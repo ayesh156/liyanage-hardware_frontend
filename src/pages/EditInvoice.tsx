@@ -12,7 +12,7 @@ import {
   Percent, Tag, Edit3, PackagePlus, Trash2, Plus, Search, X,
   Calculator, Zap, Box, Save, XCircle, Info
 } from 'lucide-react';
-import { BrandFullLoader } from '../components/ui/BrandFullLoader';
+import { PageSkeleton } from '../components/ui/PageSkeleton';
 
 // Extended Invoice Item with discount tracking
 interface ExtendedInvoiceItem extends InvoiceItem {
@@ -337,7 +337,7 @@ export const EditInvoice: React.FC = () => {
 
   // Loading state
   if (loadingInvoice) {
-    return <BrandFullLoader message="Loading Invoice Details..." />;
+    return <PageSkeleton showCards={false} rows={6} columns={5} />;
   }
 
   if (invoiceNotFound || !originalInvoice) {

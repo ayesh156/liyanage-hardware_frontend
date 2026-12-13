@@ -2,7 +2,6 @@ import React, { useState, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../contexts/ThemeContext';
 import { useIsMobile } from '../hooks/use-mobile';
-import { useLoading } from '../contexts/LoadingContext';
 import {
   Users, Plus, AlertTriangle, Wallet, UserCheck, UserX,
   CreditCard, Crown, ShoppingBag, BarChart3,
@@ -15,6 +14,7 @@ import { CustomerTable } from '../components/CustomerTable';
 import { CustomerFormModal } from '../components/modals/CustomerFormModal';
 import { DeleteConfirmationModal } from '../components/modals/DeleteConfirmationModal';
 import { CustomerDueSettlementsModal } from '../components/customers/CustomerDueSettlementsModal';
+import { CardSkeleton } from '../components/ui/CardSkeleton';
 import { sendWhatsAppDueReminder } from '../lib/whatsappReminder';
 
 // ── Server response type ──
@@ -39,7 +39,6 @@ export const Customers: React.FC = () => {
   const { theme } = useTheme();
   const isMobile = useIsMobile();
   const isDark = theme === 'dark';
-  const { startLoading, finishLoading } = useLoading();
   const queryClient = useQueryClient();
 
   // ── State ──
@@ -54,16 +53,15 @@ export const Customers: React.FC = () => {
   // Modal state
   const [showFormModal, setShowFormModal] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+  const [isSavingCustomer, setIsSavingCustomer] = useState(false);
   const [customerToDelete, setCustomerToDelete] = useState<Customer | null>(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [isDeletingCustomer, setIsDeletingCustomer] = useState(false);
 // 🌟 Customer Due Invoices Modal සඳහා State එක
   const [dueModalCustomer, setDueModalCustomer] = useState<Customer | null>(null);
 
   // ── Fetch customers from API ──
-  const fetchCustomers = useCallback(async (search?: string, page?: number, perPage?: number, isInitial = true) => {
-    if (isInitial) {
-      startLoading('Loading customer directory...');
-    }
+  const fetchCustomers = useCallback(async (search?: string, page?: number, perPage?: number) => {
     setLoading(true);
     try {
       const params: Record<string, string | number> = {};
@@ -79,21 +77,18 @@ export const Customers: React.FC = () => {
       toast.error('Failed to refresh customer list. Connection refused.');
     } finally {
       setLoading(false);
-      if (isInitial) {
-        finishLoading();
-      }
     }
-  }, [startLoading, finishLoading]);
+  }, []);
 
   // ── Initial load & refetch on search/page/pageSize change ──
   useEffect(() => {
-    fetchCustomers(searchQuery || undefined, currentPage, pageSize, true);
+    fetchCustomers(searchQuery || undefined, currentPage, pageSize);
   }, [fetchCustomers, currentPage, pageSize]);
 
   // 🌟 Live Auto-Refresh Listener: ගෙවීමක් සිදුවූ සැණින් Customer පිටුව සජීවීව යාවත්කාලීන වීම
   useEffect(() => {
     const handleLiveBalanceSync = () => {
-      fetchCustomers(searchQuery || undefined, currentPage, pageSize, false);
+      fetchCustomers(searchQuery || undefined, currentPage, pageSize);
     };
     window.addEventListener('balance-updated', handleLiveBalanceSync);
     return () => window.removeEventListener('balance-updated', handleLiveBalanceSync);
@@ -141,6 +136,7 @@ export const Customers: React.FC = () => {
   };
 
   const handleSaveCustomer = async (customer: Customer) => {
+    setIsSavingCustomer(true);
     try {
       if (selectedCustomer) {
         await api.put(`/customers/${customer.id}`, customer);
@@ -154,6 +150,8 @@ export const Customers: React.FC = () => {
       handleRefresh();
     } catch (err: any) {
       toast.error(err.message || 'Failed to save customer.');
+    } finally {
+      setIsSavingCustomer(false);
     }
   };
 
@@ -164,6 +162,7 @@ export const Customers: React.FC = () => {
 
   const handleConfirmDelete = async () => {
     if (!customerToDelete) return;
+    setIsDeletingCustomer(true);
     try {
       const customerName = customerToDelete.name;
       await api.delete(`/customers/${customerToDelete.id}`);
@@ -173,6 +172,8 @@ export const Customers: React.FC = () => {
       handleRefresh();
     } catch (err: any) {
       toast.error(err.message || 'Failed to delete customer.');
+    } finally {
+      setIsDeletingCustomer(false);
     }
   };
 
@@ -184,7 +185,7 @@ export const Customers: React.FC = () => {
   const handleSettlementSuccess = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ['invoices'] });
     queryClient.invalidateQueries({ queryKey: ['customers'] });
-    fetchCustomers(searchQuery || undefined, currentPage, pageSize, false);
+    fetchCustomers(searchQuery || undefined, currentPage, pageSize);
     window.dispatchEvent(new CustomEvent('balance-updated'));
   }, [queryClient, fetchCustomers, searchQuery, currentPage, pageSize]);
 
@@ -256,24 +257,28 @@ export const Customers: React.FC = () => {
       </div>
 
       {/* ── Metrics Cards (Product Category style) ── */}
-      <div className="grid grid-cols-4 gap-2">
-        {statCards.map((item, i) => {
-          const Icon = item.icon;
-          return (
-            <div key={i} className={`p-3 rounded-lg border ${isDark ? 'bg-slate-800/30 border-slate-700/50' : 'bg-white border-slate-200 shadow-sm'}`}>
-              <div className="flex items-center gap-2">
-                <div className={`w-8 h-8 bg-${item.color}-500/10 rounded-lg flex items-center justify-center`}>
-                  <Icon className={`w-4 h-4 text-${item.color}-400`} />
-                </div>
-                <div>
-                  <p className={`text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>{item.value}</p>
-                  <p className={`text-[10px] ${isDark ? 'text-slate-500' : 'text-slate-500'}`}>{item.label}</p>
+      {loading && customers.length === 0 ? (
+        <CardSkeleton count={4} />
+      ) : (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          {statCards.map((item, i) => {
+            const Icon = item.icon;
+            return (
+              <div key={i} className={`p-3 rounded-lg border ${isDark ? 'bg-slate-800/30 border-slate-700/50' : 'bg-white border-slate-200 shadow-sm'}`}>
+                <div className="flex items-center gap-2">
+                  <div className={`w-8 h-8 bg-${item.color}-500/10 rounded-lg flex items-center justify-center`}>
+                    <Icon className={`w-4 h-4 text-${item.color}-400`} />
+                  </div>
+                  <div>
+                    <p className={`text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>{item.value}</p>
+                    <p className={`text-[10px] ${isDark ? 'text-slate-500' : 'text-slate-500'}`}>{item.label}</p>
+                  </div>
                 </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* ── High-Density Customer Table ── */}
       <CustomerTable
@@ -302,6 +307,7 @@ export const Customers: React.FC = () => {
         customer={selectedCustomer || undefined}
         onClose={() => { setShowFormModal(false); setSelectedCustomer(null); }}
         onSave={handleSaveCustomer}
+        isSubmitting={isSavingCustomer}
       />
 
       <DeleteConfirmationModal
@@ -311,6 +317,7 @@ export const Customers: React.FC = () => {
         itemName={displayDeleteName}
         onConfirm={handleConfirmDelete}
         onCancel={() => setShowDeleteModal(false)}
+        isLoading={isDeletingCustomer}
       />
 
       {/* 🌟 Customer Due Settlements Modal */}

@@ -2,7 +2,6 @@ import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react'
 import { useTheme } from '../contexts/ThemeContext';
 import { useTranslation } from 'react-i18next';
 import { useIsMobile } from '../hooks/use-mobile';
-import { useLoading } from '../contexts/LoadingContext';
 import { useCatalog } from '../contexts/CatalogContext';
 import api from '../lib/api';
 import { 
@@ -45,7 +44,6 @@ export const FinancialReports: React.FC = () => {
   const { theme } = useTheme();
   const { t, i18n } = useTranslation();
   const isMobile = useIsMobile();
-  const { startLoading, finishLoading } = useLoading();
   const { categories } = useCatalog();
   const isSinhala = i18n.language === 'si';
 
@@ -138,7 +136,6 @@ export const FinancialReports: React.FC = () => {
   useEffect(() => {
     let isMounted = true;
     const fetchLiveFinancialReport = async () => {
-      startLoading('Loading financial reports & metrics...');
       setLoading(true);
       try {
         const queryParams: Record<string, string | undefined> = {
@@ -192,14 +189,13 @@ export const FinancialReports: React.FC = () => {
       } finally {
         if (isMounted) {
           setLoading(false);
-          finishLoading();
         }
       }
     };
 
     fetchLiveFinancialReport();
     return () => { isMounted = false; };
-  }, [preset, startDate, endDate, startLoading, finishLoading]);
+  }, [preset, startDate, endDate]);
 
   // Filter transactions for table display based on client search & filters
   const filteredTransactions = useMemo(() => {

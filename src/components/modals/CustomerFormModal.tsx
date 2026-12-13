@@ -15,12 +15,14 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { User, Languages, IdCard, Phone, Mail, MapPin } from 'lucide-react';
+import { LoadingSpinner } from '../ui/LoadingSpinner';
 
 interface CustomerFormModalProps {
   isOpen: boolean;
   customer?: Customer;
   onClose: () => void;
-  onSave: (customer: Customer) => void;
+  onSave: (customer: Customer) => void | Promise<void>;
+  isSubmitting?: boolean;
 }
 
 export const CustomerFormModal: React.FC<CustomerFormModalProps> = ({
@@ -28,6 +30,7 @@ export const CustomerFormModal: React.FC<CustomerFormModalProps> = ({
   customer,
   onClose,
   onSave,
+  isSubmitting = false,
 }) => {
   const { t } = useTranslation();
   const { theme } = useTheme();
@@ -270,6 +273,7 @@ export const CustomerFormModal: React.FC<CustomerFormModalProps> = ({
               type="button"
               variant="outline"
               onClick={onClose}
+              disabled={isSubmitting}
               size="sm"
               className={`text-xs h-8 ${isDark ? 'border-slate-700 hover:bg-slate-800' : ''}`}
             >
@@ -277,10 +281,14 @@ export const CustomerFormModal: React.FC<CustomerFormModalProps> = ({
             </Button>
             <Button
               type="submit"
+              disabled={isSubmitting}
               size="sm"
-              className="text-xs h-8 bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 text-white"
+              className="text-xs h-8 bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 text-white disabled:opacity-60 flex items-center gap-1.5"
             >
-              {isEditing ? 'Save Changes' : 'Create Customer'}
+              {isSubmitting && <LoadingSpinner size="xs" />}
+              {isSubmitting
+                ? (isEditing ? 'Saving...' : 'Creating...')
+                : (isEditing ? 'Save Changes' : 'Create Customer')}
             </Button>
           </DialogFooter>
         </form>

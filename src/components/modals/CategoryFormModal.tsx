@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { CategoryImageUploader } from '../categories/CategoryImageUploader';
 import { normalizeGoogleDriveUrl } from '../../lib/utils';
+import { LoadingSpinner } from '../ui/LoadingSpinner';
 
 /**
  * Props for the CategoryFormModal component.
@@ -29,13 +30,15 @@ export interface CategoryFormModalProps {
   /** Callback fired when modal is closed or cancelled */
   onClose: () => void;
   /** Callback fired when form is submitted with valid category data */
-  onSave: (category: Partial<Category>) => void;
+  onSave: (category: Partial<Category>) => void | Promise<void>;
   /** Category to edit. If null or omitted, modal functions in create/add mode */
   category?: Category | null;
   /** Alias for `category` providing initial data for editing purposes */
   initialData?: Category | null;
   /** Optional list of existing categories for reference */
   categories?: Category[];
+  /** Indicates an active save mutation to disable buttons and show spinner */
+  isSubmitting?: boolean;
 }
 
 export const CategoryFormModal: React.FC<CategoryFormModalProps> = ({
@@ -45,6 +48,7 @@ export const CategoryFormModal: React.FC<CategoryFormModalProps> = ({
   category,
   initialData,
   categories,
+  isSubmitting = false,
 }) => {
   const { theme } = useTheme();
   const { t } = useTranslation();
@@ -214,6 +218,7 @@ export const CategoryFormModal: React.FC<CategoryFormModalProps> = ({
               type="button"
               variant="outline"
               onClick={onClose}
+              disabled={isSubmitting}
               size="sm"
               className={`text-xs h-8 ${isDark ? 'border-slate-700 hover:bg-slate-800' : ''}`}
             >
@@ -221,10 +226,14 @@ export const CategoryFormModal: React.FC<CategoryFormModalProps> = ({
             </Button>
             <Button
               type="submit"
+              disabled={isSubmitting}
               size="sm"
-              className="text-xs h-8 bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 text-white"
+              className="text-xs h-8 bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 text-white disabled:opacity-60 flex items-center gap-1.5"
             >
-              {isEditing ? t('categories.updateCategory') : t('categories.createCategory')}
+              {isSubmitting && <LoadingSpinner size="xs" />}
+              {isSubmitting
+                ? (isEditing ? 'Updating...' : 'Creating...')
+                : (isEditing ? t('categories.updateCategory') : t('categories.createCategory'))}
             </Button>
           </DialogFooter>
         </form>

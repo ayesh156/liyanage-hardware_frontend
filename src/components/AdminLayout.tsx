@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -16,8 +16,23 @@ import {
 import { useIsMobile } from '../hooks/use-mobile';
 
 interface AdminLayoutProps {
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }
+
+const NAV_ITEMS = [
+  { path: '/invoices/quick-invoice', icon: Zap, label: 'quickCheckout.title', badge: null },
+  { path: '/invoices', icon: FileText, label: 'nav.invoices', badge: '12' },
+  { path: '/products', icon: Package, label: 'nav.products', badge: null },
+  { path: '/product-category', icon: FolderTree, label: 'nav.productCategory', badge: null },
+  { path: '/customers', icon: Users, label: 'nav.customers', badge: '3' },
+  { path: '/suppliers', icon: Truck, label: 'nav.suppliers', badge: null },
+  { path: '/grn', icon: Layers, label: 'nav.grn', badge: null },
+] as const;
+
+const BOTTOM_NAV_ITEMS = [
+  { path: '/settings', icon: Settings, label: 'nav.settings' },
+  { path: '/help', icon: HelpCircle, label: 'nav.helpCenter' },
+] as const;
 
 // ── Localized Clock Component ──
 const LocalizedClock: React.FC = () => {
@@ -222,57 +237,31 @@ const OmniboxDropdown: React.FC = () => {
   );
 };
 
-export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
+// ── Memoized Desktop Sidebar (extracted outside AdminLayout so route changes never remount it) ──
+interface DesktopSidebarProps {
+  theme: 'light' | 'dark';
+  sidebarCollapsed: boolean;
+  setSidebarCollapsed: (collapsed: boolean) => void;
+  isMobile: boolean;
+  currentPath: string;
+}
+
+const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(({
+  theme,
+  sidebarCollapsed,
+  setSidebarCollapsed,
+  isMobile,
+  currentPath,
+}) => {
   const { t } = useTranslation();
-  const { theme, toggleTheme } = useTheme();
-  const location = useLocation();
-  const isMobile = useIsMobile();
-  const { 
-    sidebarCollapsed, 
-    setSidebarCollapsed, 
-    mobileSidebarOpen, 
-    setMobileSidebarOpen,
-    toggleSidebar 
-  } = useSidebar();
-  const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
-  const navigate = useNavigate();
-  const { user, logout } = useAuth();
-  const [notificationCount] = useState(3);
-
-  useEffect(() => { setMobileSidebarOpen(false); }, [location.pathname]);
-
-  useEffect(() => {
-    const handleClickOutside = () => setProfileDropdownOpen(false);
-    if (profileDropdownOpen) {
-      document.addEventListener('click', handleClickOutside);
-      return () => document.removeEventListener('click', handleClickOutside);
-    }
-  }, [profileDropdownOpen]);
-
-  const navItems = [
-    { path: '/invoices/quick-invoice', icon: Zap, label: 'quickCheckout.title', badge: null },
-    { path: '/invoices', icon: FileText, label: 'nav.invoices', badge: '12' },
-    { path: '/products', icon: Package, label: 'nav.products', badge: null },
-    { path: '/product-category', icon: FolderTree, label: 'nav.productCategory', badge: null },
-    { path: '/customers', icon: Users, label: 'nav.customers', badge: '3' },
-    { path: '/suppliers', icon: Truck, label: 'nav.suppliers', badge: null },
-    { path: '/grn', icon: Layers, label: 'nav.grn', badge: null },
-  ];
-
-  const bottomNavItems = [
-    { path: '/settings', icon: Settings, label: 'nav.settings' },
-    { path: '/help', icon: HelpCircle, label: 'nav.helpCenter' },
-  ];
-
-  const isActive = (path: string) => location.pathname === path;
+  const isActive = (path: string) => currentPath === path;
   const sidebarWidth = sidebarCollapsed ? 'w-16' : 'w-64';
 
-  // ── Sidebar ──
-  const Sidebar = () => (
-    <aside 
+  return (
+    <aside
       className={`fixed left-0 top-0 z-50 h-screen ${sidebarWidth} transition-all duration-300 ease-in-out ${
-        theme === 'dark' 
-          ? 'bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 border-r border-slate-800/50' 
+        theme === 'dark'
+          ? 'bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 border-r border-slate-800/50'
           : 'bg-gradient-to-b from-white via-white to-slate-50 border-r border-slate-200 shadow-xl'
       }`}
     >
@@ -299,7 +288,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
 
       <nav className="flex flex-col h-[calc(100%-4rem)] px-2 py-3 overflow-y-auto">
         <div className="flex-1 space-y-0.5">
-          {navItems.map((item) => {
+          {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.path);
             return (
@@ -308,11 +297,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
                 to={item.path}
                 className={`group relative flex items-center ${sidebarCollapsed ? 'justify-center w-full' : 'gap-3 px-3'} h-10 rounded-xl font-medium transition-all duration-200 ${
                   active
-                    ? theme === 'dark' 
-                      ? 'bg-gradient-to-r from-orange-500/20 to-rose-500/10 text-orange-400 shadow-lg shadow-orange-500/10' 
+                    ? theme === 'dark'
+                      ? 'bg-gradient-to-r from-orange-500/20 to-rose-500/10 text-orange-400 shadow-lg shadow-orange-500/10'
                       : 'bg-gradient-to-r from-orange-500/10 to-rose-500/5 text-orange-600 shadow-lg shadow-orange-500/10'
-                    : theme === 'dark' 
-                      ? 'text-slate-400 hover:text-white hover:bg-slate-800/50' 
+                    : theme === 'dark'
+                      ? 'text-slate-400 hover:text-white hover:bg-slate-800/50'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
               >
@@ -343,7 +332,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
         </div>
 
         <div className="pt-3 space-y-0.5 border-t border-slate-800/30">
-          {bottomNavItems.map((item) => {
+          {BOTTOM_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.path);
             return (
@@ -352,11 +341,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
                 to={item.path}
                 className={`group relative flex items-center ${sidebarCollapsed ? 'justify-center w-full' : 'gap-3 px-3'} h-10 rounded-xl font-medium transition-all duration-200 ${
                   active
-                    ? theme === 'dark' 
-                      ? 'bg-gradient-to-r from-orange-500/20 to-rose-500/10 text-orange-400 shadow-lg shadow-orange-500/10' 
+                    ? theme === 'dark'
+                      ? 'bg-gradient-to-r from-orange-500/20 to-rose-500/10 text-orange-400 shadow-lg shadow-orange-500/10'
                       : 'bg-gradient-to-r from-orange-500/10 to-rose-500/5 text-orange-600 shadow-lg shadow-orange-500/10'
-                    : theme === 'dark' 
-                      ? 'text-slate-400 hover:text-white hover:bg-slate-800/50' 
+                    : theme === 'dark'
+                      ? 'text-slate-400 hover:text-white hover:bg-slate-800/50'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
               >
@@ -401,17 +390,35 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
       </nav>
     </aside>
   );
+});
+DesktopSidebar.displayName = 'DesktopSidebar';
 
-  // Mobile Sidebar
-  const MobileSidebar = () => (
+// ── Memoized Mobile Sidebar ──
+interface MobileSidebarProps {
+  theme: 'light' | 'dark';
+  mobileSidebarOpen: boolean;
+  setMobileSidebarOpen: (open: boolean) => void;
+  currentPath: string;
+}
+
+const MobileSidebar: React.FC<MobileSidebarProps> = React.memo(({
+  theme,
+  mobileSidebarOpen,
+  setMobileSidebarOpen,
+  currentPath,
+}) => {
+  const { t } = useTranslation();
+  const isActive = (path: string) => currentPath === path;
+
+  return (
     <>
-      <div 
+      <div
         className={`fixed inset-0 z-40 bg-black/50 backdrop-blur-sm transition-opacity duration-300 ${
           mobileSidebarOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
         onClick={() => setMobileSidebarOpen(false)}
       />
-      <aside 
+      <aside
         className={`fixed left-0 top-0 z-50 h-screen w-72 transition-transform duration-300 ease-in-out ${
           mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full'
         } ${theme === 'dark' ? 'bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 border-r border-slate-800/50' : 'bg-gradient-to-b from-white via-white to-slate-50 border-r border-slate-200 shadow-2xl'}`}
@@ -437,7 +444,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
           <div className="flex-1 space-y-1">
             <span className={`px-3 text-[10px] font-semibold uppercase tracking-wider ${theme === 'dark' ? 'text-slate-500' : 'text-slate-400'}`}>{t('sidebar.mainMenu')}</span>
             <div className="mt-2 space-y-1">
-              {navItems.map((item) => {
+              {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const active = isActive(item.path);
                 return (
@@ -466,6 +473,34 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
       </aside>
     </>
   );
+});
+MobileSidebar.displayName = 'MobileSidebar';
+
+export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
+  const { t } = useTranslation();
+  const { theme, toggleTheme } = useTheme();
+  const location = useLocation();
+  const isMobile = useIsMobile();
+  const {
+    sidebarCollapsed,
+    setSidebarCollapsed,
+    mobileSidebarOpen,
+    setMobileSidebarOpen,
+  } = useSidebar();
+  const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
+  const [notificationCount] = useState(3);
+
+  useEffect(() => { setMobileSidebarOpen(false); }, [location.pathname, setMobileSidebarOpen]);
+
+  useEffect(() => {
+    const handleClickOutside = () => setProfileDropdownOpen(false);
+    if (profileDropdownOpen) {
+      document.addEventListener('click', handleClickOutside);
+      return () => document.removeEventListener('click', handleClickOutside);
+    }
+  }, [profileDropdownOpen]);
 
   return (
     <div className={`min-h-screen transition-colors duration-300 ${theme === 'dark' ? 'bg-[#0a0f1a]' : 'bg-slate-100'}`}>
@@ -475,8 +510,23 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
         <div className="absolute -bottom-40 right-1/3 w-72 h-72 bg-blue-500/5 rounded-full blur-[100px]" />
       </div>
 
-      {!isMobile && <Sidebar />}
-      {isMobile && <MobileSidebar />}
+      {!isMobile && (
+        <DesktopSidebar
+          theme={theme}
+          sidebarCollapsed={sidebarCollapsed}
+          setSidebarCollapsed={setSidebarCollapsed}
+          isMobile={isMobile}
+          currentPath={location.pathname}
+        />
+      )}
+      {isMobile && (
+        <MobileSidebar
+          theme={theme}
+          mobileSidebarOpen={mobileSidebarOpen}
+          setMobileSidebarOpen={setMobileSidebarOpen}
+          currentPath={location.pathname}
+        />
+      )}
 
       <div className={`transition-all duration-300 ${!isMobile ? (sidebarCollapsed ? 'ml-16' : 'ml-64') : 'ml-0'}`}>
         <header className={`sticky top-0 z-40 h-16 border-b backdrop-blur-xl transition-colors duration-300 ${theme === 'dark' ? 'border-slate-800/50 bg-[#0a0f1a]/80' : 'border-slate-200 bg-white/80'}`}>
@@ -535,10 +585,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
                     </div>
                     <div className={`border-t py-1 ${theme === 'dark' ? 'border-slate-700' : 'border-slate-100'}`}>
                       <button
-                        onClick={async () => {
+                        onClick={() => {
                           setProfileDropdownOpen(false);
-                          await logout();
-                          navigate('/login');
+                          logout();
+                          navigate('/login', { replace: true });
                         }}
                         className={`w-full flex items-center gap-3 px-4 py-2.5 text-sm text-red-500 transition-colors ${theme === 'dark' ? 'hover:bg-red-500/10' : 'hover:bg-red-50'}`}
                       >
@@ -554,7 +604,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
         </header>
 
         <main className="relative p-4 lg:p-6 overflow-x-hidden">
-          {children}
+          {children ?? <Outlet />}
         </main>
       </div>
 
@@ -563,9 +613,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
         <nav className="fixed bottom-0 left-0 right-0 z-30 px-4 pb-4 pt-2">
           <div className={`relative mx-auto max-w-md rounded-2xl border backdrop-blur-xl shadow-2xl overflow-hidden ${theme === 'dark' ? 'bg-slate-900/90 border-slate-700/50' : 'bg-white/90 border-slate-200'}`}>
             <div className="relative flex items-center justify-around py-2 px-2">
-              {navItems.map((item) => {
+              {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
-                const active = isActive(item.path);
+                const active = location.pathname === item.path;
                 return (
                   <Link key={item.path} to={item.path} className="relative flex flex-col items-center group py-1">
                     <div className={`relative p-2.5 rounded-xl transition-all duration-300 ${active ? 'bg-gradient-to-r from-orange-500/20 to-rose-500/20 scale-110' : 'scale-100 group-hover:scale-105'}`}>

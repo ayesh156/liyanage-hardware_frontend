@@ -135,22 +135,21 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, []);
 
   /**
-   * Logout — calls backend to clear the httpOnly cookie,
-   * then wipes local session storage regardless of network result.
+   * Logout — immediately clears local session storage and auth state so the UI
+   * transitions cleanly to /login without flashing any loading overlay, while
+   * firing POST /auth/logout in the background to clear the httpOnly cookie.
    */
-  const logout = useCallback(async () => {
-    try {
-      // Fire backend logout to clear the httpOnly cookie
-      await api.post('/auth/logout', {});
-    } catch {
-      // Even if network fails, clear local state
-    }
-
+  const logout = useCallback(() => {
     sessionStorage.removeItem('auth_token');
     sessionStorage.removeItem('auth_user');
     setToken(null);
     setUser(null);
     setIsAuthenticated(false);
+
+    // Fire-and-forget backend cookie cleanup so logout is instantaneous
+    api.post('/auth/logout', {}).catch(() => {
+      // Ignore network errors — local session is already cleared
+    });
   }, []);
 
   return (

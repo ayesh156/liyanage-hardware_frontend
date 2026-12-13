@@ -8,7 +8,7 @@ import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, Outlet } from "react-router-dom";
 import "./lib/i18n";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { AuthProvider } from "./contexts/AuthContext";
@@ -18,7 +18,7 @@ import { LoadingProvider } from "./contexts/LoadingContext";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { AdminLayout } from "./components/AdminLayout";
 import { Login } from "./pages/Login";
-import { BrandFullLoader } from "./components/ui/BrandFullLoader";
+import { PageSkeleton } from "./components/ui/PageSkeleton";
 
 // Resilient Lazy load all pages with automatic chunk retry and cache-busting reload
 const QuickCheckout = lazyWithRetry(() => import("./pages/QuickCheckout").then(m => ({ default: m.QuickCheckout })));
@@ -58,140 +58,48 @@ const AppContent = () => {
             <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
               <LoadingProvider>
                 <ErrorBoundary>
-                  <Suspense fallback={<BrandFullLoader />}>
-                    <Routes>
-                      {/* Public Login Route */}
-                      <Route path="/login" element={<Login />} />
+                  <Routes>
+                    {/* Public Login Route */}
+                    <Route path="/login" element={<Login />} />
 
-              {/* Protected Routes - Wrapped in AdminLayout */}
-              <Route path="/" element={
-                <ProtectedRoute>
-                  <AdminLayout>
-                    <Navigate to="/invoices/quick-invoice" replace />
-                  </AdminLayout>
-                </ProtectedRoute>
-              } />
-              {/* Canonical Quick Invoice Route */}
-              <Route path="/invoices/quick-invoice" element={
-                <ProtectedRoute>
-                  <AdminLayout>
-                    <QuickCheckout />
-                  </AdminLayout>
-                </ProtectedRoute>
-              } />
-              {/* Fallback redirect for legacy /invoices/quick-checkout */}
-              <Route path="/invoices/quick-checkout" element={
-                <ProtectedRoute>
-                  <AdminLayout>
-                    <Navigate to="/invoices/quick-invoice" replace />
-                  </AdminLayout>
-                </ProtectedRoute>
-              } />
-              <Route path="/invoices" element={
-                <ProtectedRoute>
-                  <AdminLayout>
-                    <Invoices />
-                  </AdminLayout>
-                </ProtectedRoute>
-              } />
-              <Route path="/invoices/create" element={
-                <ProtectedRoute>
-                  <AdminLayout>
-                    <Navigate to="/invoices/quick-invoice" replace />
-                  </AdminLayout>
-                </ProtectedRoute>
-              } />
-              {/* Legacy routes redirect to centralized invoices list */}
-              <Route path="/invoices/:id" element={
-                <ProtectedRoute>
-                  <AdminLayout>
-                    <Navigate to="/invoices" replace />
-                  </AdminLayout>
-                </ProtectedRoute>
-              } />
-              <Route path="/invoices/:id/edit" element={
-                <ProtectedRoute>
-                  <AdminLayout>
-                    <Navigate to="/invoices" replace />
-                  </AdminLayout>
-                </ProtectedRoute>
-              } />
-              <Route path="/products" element={
-                <ProtectedRoute>
-                  <AdminLayout>
-                    <Products />
-                  </AdminLayout>
-                </ProtectedRoute>
-              } />
-              <Route path="/products/barcode-labels" element={
-                <ProtectedRoute>
-                  <AdminLayout>
-                    <BarcodeLabels />
-                  </AdminLayout>
-                </ProtectedRoute>
-              } />
-              <Route path="/product-category" element={
-                <ProtectedRoute>
-                  <AdminLayout>
-                    <Categories />
-                  </AdminLayout>
-                </ProtectedRoute>
-              } />
-              <Route path="/suppliers" element={
-                <ProtectedRoute>
-                  <AdminLayout>
-                    <Suppliers />
-                  </AdminLayout>
-                </ProtectedRoute>
-              } />
-              <Route path="/grn" element={
-                <ProtectedRoute>
-                  <AdminLayout>
-                    <GRN />
-                  </AdminLayout>
-                </ProtectedRoute>
-              } />
-              <Route path="/customers" element={
-                <ProtectedRoute>
-                  <AdminLayout>
-                    <Customers />
-                  </AdminLayout>
-                </ProtectedRoute>
-              } />
-              {/* Decommissioned Route: /financial-reports redirects to default dashboard */}
-              <Route path="/financial-reports" element={
-                <ProtectedRoute>
-                  <AdminLayout>
-                    <Navigate to="/invoices" replace />
-                  </AdminLayout>
-                </ProtectedRoute>
-              } />
-              <Route path="/settings" element={
-                <ProtectedRoute>
-                  <AdminLayout>
-                    <Settings />
-                  </AdminLayout>
-                </ProtectedRoute>
-              } />
-              <Route path="/help" element={
-                <ProtectedRoute>
-                  <AdminLayout>
-                    <Help />
-                  </AdminLayout>
-                </ProtectedRoute>
-              } />
-              <Route path="*" element={
-                <ProtectedRoute>
-                  <AdminLayout>
-                    <NotFound />
-                  </AdminLayout>
-                </ProtectedRoute>
-              } />
-            </Routes>
-          </Suspense>
-        </ErrorBoundary>
-      </LoadingProvider>
-      </BrowserRouter>
+                    {/* Protected Routes — Persistent AdminLayout with non-blocking Suspense PageSkeleton */}
+                    <Route
+                      element={
+                        <ProtectedRoute>
+                          <AdminLayout>
+                            <Suspense fallback={<PageSkeleton />}>
+                              <Outlet />
+                            </Suspense>
+                          </AdminLayout>
+                        </ProtectedRoute>
+                      }
+                    >
+                      <Route path="/" element={<Navigate to="/invoices/quick-invoice" replace />} />
+                      {/* Canonical Quick Invoice Route */}
+                      <Route path="/invoices/quick-invoice" element={<QuickCheckout />} />
+                      {/* Fallback redirect for legacy /invoices/quick-checkout */}
+                      <Route path="/invoices/quick-checkout" element={<Navigate to="/invoices/quick-invoice" replace />} />
+                      <Route path="/invoices" element={<Invoices />} />
+                      <Route path="/invoices/create" element={<Navigate to="/invoices/quick-invoice" replace />} />
+                      {/* Legacy routes redirect to centralized invoices list */}
+                      <Route path="/invoices/:id" element={<Navigate to="/invoices" replace />} />
+                      <Route path="/invoices/:id/edit" element={<Navigate to="/invoices" replace />} />
+                      <Route path="/products" element={<Products />} />
+                      <Route path="/products/barcode-labels" element={<BarcodeLabels />} />
+                      <Route path="/product-category" element={<Categories />} />
+                      <Route path="/suppliers" element={<Suppliers />} />
+                      <Route path="/grn" element={<GRN />} />
+                      <Route path="/customers" element={<Customers />} />
+                      {/* Decommissioned Route: /financial-reports redirects to invoices */}
+                      <Route path="/financial-reports" element={<Navigate to="/invoices" replace />} />
+                      <Route path="/settings" element={<Settings />} />
+                      <Route path="/help" element={<Help />} />
+                      <Route path="*" element={<NotFound />} />
+                    </Route>
+                  </Routes>
+                </ErrorBoundary>
+              </LoadingProvider>
+            </BrowserRouter>
         </SidebarProvider>
         </CatalogProvider>
       </AuthProvider>

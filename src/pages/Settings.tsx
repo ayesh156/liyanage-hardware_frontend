@@ -42,6 +42,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { SearchableSelect, SearchableSelectOption } from '../components/ui/searchable-select';
+import { TableSkeleton } from '../components/ui/TableSkeleton';
 
 const ROLE_OPTIONS: SearchableSelectOption[] = [
   { value: 'CASHIER', label: 'Cashier' },
@@ -743,9 +744,7 @@ export const Settings: React.FC = () => {
             )}
 
             {usersLoading ? (
-              <div className={`text-center py-8 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                {t('settings.loadingUsers')}
-              </div>
+              <TableSkeleton rows={5} columns={5} showSummaryCards={false} showSearchFilter={false} />
             ) : usersError ? (
               <div className="p-4 rounded-lg bg-red-500/10 border border-red-500/30 text-red-500 text-sm">
                 {usersError}

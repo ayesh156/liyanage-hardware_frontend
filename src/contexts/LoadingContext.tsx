@@ -1,22 +1,23 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useAuth } from './AuthContext';
+import { useTheme } from './ThemeContext';
 import { BrandFullLoader } from '../components/ui/BrandFullLoader';
 
 /**
  * @file LoadingContext.tsx
- * @description Executive Application Loader & Continuous Dynamic Progress Coordinator.
- * 
- * Physics & Interpolation Mechanics:
- * 1. Continuous Physics-Based Trickle Engine (0% -> 99.5%):
- *    - Immediate Ease-In (0ms - 250ms): Fluidly climbs from 0% to ~48% upon request dispatch.
- *    - Logarithmic Dynamic Trickle (250ms+): Asymptotically approaches 99.5% using a dynamic inverse-power curve.
- *    - Zero Stalling Guarantee: Progress is strictly monotonic (P(t+dt) > P(t)), ensuring visible continuous movement at all times under any network latency.
- * 2. Rapid Data Resolution (finishLoading):
- *    - Upon API promise resolution, smoothly accelerates from current percentage straight to 100% (150ms quad ease-out).
- *    - Holds at 100% for a 120ms beat to provide clear visual feedback.
- *    - Executes a 200ms silky opacity fade-out before unmounting.
- * 3. Route Loading Watcher:
- *    - Lightweight top progress sweep for internal route changes without locking screen.
+ * @description Application Bootstrap & Non-Blocking Top Navigation Progress Coordinator.
+ *
+ * Architectural Principles:
+ * 1. Branded Full-Screen Splash (`BrandFullLoader`):
+ *    - Strictly scoped to initial application bootstrap & auth session hydration (`useAuth().isInitializing`).
+ *    - NEVER triggered on standard route switches or during logout.
+ * 2. Non-Blocking Top Navigation Progress Bar:
+ *    - Instant visual feedback on route transitions (excluding `/login` logout navigation).
+ *    - Reference-counted `startLoading()` / `finishLoading()` for background API fetches without locking the UI.
+ *    - Theme-aware gradient styling matching both Light and Dark modes.
+ * 3. Continuous Physics-Based Trickle Engine (`calculateTrickleProgress`):
+ *    - Smoothly climbs from 0% -> 99.5% using a strictly monotonic logarithmic curve.
  */
 
 export interface LoadingContextType {
@@ -26,6 +27,7 @@ export interface LoadingContextType {
   loadingText: string;
   startLoading: (customMessage?: string) => void;
   finishLoading: () => void;
+  triggerTopNavProgress: () => void;
 }
 
 const LoadingContext = createContext<LoadingContextType | undefined>(undefined);
@@ -38,7 +40,7 @@ interface LoadingProviderProps {
  * Calculates continuous logarithmic physics trickle progress based on elapsed time.
  * Guaranteed strictly monotonic (P(t+dt) > P(t)) so the progress bar constantly advances
  * smoothly without ever pausing, freezing, or stalling at a fixed number.
- * 
+ *
  * @param elapsedMs - Milliseconds elapsed since request dispatch
  * @returns Bounded progress percentage strictly within [0, 99.5)
  */
@@ -52,7 +54,6 @@ export const calculateTrickleProgress = (elapsedMs: number): number => {
   }
 
   // Logarithmic continuous trickle from 48% towards 99.5%
-  // Strictly monotonic: derivative is strictly positive for all elapsedMs > 250
   const tSub = (elapsedMs - 250) / 1200;
   const trickleFactor = 1 - 1 / (1 + Math.pow(tSub, 0.65));
   const progress = 48 + 51.5 * trickleFactor;
@@ -62,13 +63,12 @@ export const calculateTrickleProgress = (elapsedMs: number): number => {
 
 /**
  * RouteLoadingWatcher monitors React Router location changes.
- * Top-level route switches (e.g. /invoices -> /products) trigger the branded splash transition.
- * Sub-route / filter changes trigger the sleek top horizontal gradient progress bar.
+ * Triggers the lightweight non-blocking top progress bar on route transitions,
+ * skipping `/login` so logout redirects remain instant and clean.
  */
 const RouteLoadingWatcher: React.FC<{
   triggerTopNavProgress: () => void;
-  triggerTopLevelRouteTransition: (route: string) => void;
-}> = ({ triggerTopNavProgress, triggerTopLevelRouteTransition }) => {
+}> = ({ triggerTopNavProgress }) => {
   const location = useLocation();
   const prevPathRef = useRef<string>(location.pathname);
   const isInitialMount = useRef<boolean>(true);
@@ -81,34 +81,33 @@ const RouteLoadingWatcher: React.FC<{
     }
 
     if (prevPathRef.current !== location.pathname) {
-      const prevTop = '/' + (prevPathRef.current.split('/')[1] || '');
-      const currTop = '/' + (location.pathname.split('/')[1] || '');
       prevPathRef.current = location.pathname;
-
-      if (prevTop !== currTop) {
-        // Top-level route switch (e.g., /invoices -> /products)
-        triggerTopLevelRouteTransition(currTop);
-      } else {
-        // In-page or sub-route transition: use non-intrusive top progress bar
+      // Never show loading bar when redirecting to login (e.g. logout)
+      if (location.pathname !== '/login') {
         triggerTopNavProgress();
       }
     }
-  }, [location.pathname, triggerTopNavProgress, triggerTopLevelRouteTransition]);
+  }, [location.pathname, triggerTopNavProgress]);
 
   return null;
 };
 
 export const LoadingProvider: React.FC<LoadingProviderProps> = ({ children }) => {
-  // Full-screen branded splash is strictly scoped to initial app load, hard refreshes, and top-level route switches
-  const [isFullScreenSplash, setIsFullScreenSplash] = useState<boolean>(true); // Active on initial app mount / hard refresh
+  const { isInitializing } = useAuth();
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
+
+  // Full-screen branded splash is strictly scoped to initial bootstrap / auth session hydration
+  const [isFullScreenSplash, setIsFullScreenSplash] = useState<boolean>(true);
   const [isFadingOut, setIsFadingOut] = useState<boolean>(false);
   const [progress, setProgress] = useState<number>(0);
   const [loadingText, setLoadingText] = useState<string>('Initializing workspace...');
 
-  // Component-level data loading state for localized spinners without screen locking
+  // Reference-counted data loading state for non-blocking top progress bar
   const [isDataLoading, setIsDataLoading] = useState<boolean>(false);
+  const activeRequestsRef = useRef<number>(0);
 
-  // Top bar progress for internal section routing
+  // Top bar progress state
   const [isTopLoading, setIsTopLoading] = useState<boolean>(false);
   const [topProgress, setTopProgress] = useState<number>(0);
   const [isTopFading, setIsTopFading] = useState<boolean>(false);
@@ -116,16 +115,16 @@ export const LoadingProvider: React.FC<LoadingProviderProps> = ({ children }) =>
   const animationFrameRef = useRef<number | null>(null);
   const holdTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fadeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const failSafeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const topNavAnimRef = useRef<number | null>(null);
   const topNavTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const topFailSafeRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const startTimeRef = useRef<number>(Date.now());
-  const isFinishingRef = useRef<boolean>(false);
+  const isFinishingSplashRef = useRef<boolean>(false);
   const currentProgressRef = useRef<number>(0);
-  const customMessageRef = useRef<string | null>(null);
+  const hasCompletedBootstrapRef = useRef<boolean>(false);
 
-  const clearAllTimers = useCallback(() => {
+  const clearSplashTimers = useCallback(() => {
     if (animationFrameRef.current !== null) {
       cancelAnimationFrame(animationFrameRef.current);
       animationFrameRef.current = null;
@@ -138,21 +137,17 @@ export const LoadingProvider: React.FC<LoadingProviderProps> = ({ children }) =>
       clearTimeout(fadeTimeoutRef.current);
       fadeTimeoutRef.current = null;
     }
-    if (failSafeTimeoutRef.current !== null) {
-      clearTimeout(failSafeTimeoutRef.current);
-      failSafeTimeoutRef.current = null;
-    }
   }, []);
 
-  const runPhysicsLoop = useCallback(() => {
+  const runBootstrapPhysicsLoop = useCallback(() => {
     const tick = () => {
-      if (isFinishingRef.current) return;
+      if (isFinishingSplashRef.current) return;
 
       const elapsed = Date.now() - startTimeRef.current;
       const nextProgress = calculateTrickleProgress(elapsed);
 
-      if (elapsed > 1000 && !customMessageRef.current) {
-        setLoadingText('Preparing workspace & inventory...');
+      if (elapsed > 1000) {
+        setLoadingText('Verifying session & workspace...');
       }
 
       currentProgressRef.current = nextProgress;
@@ -167,19 +162,19 @@ export const LoadingProvider: React.FC<LoadingProviderProps> = ({ children }) =>
     animationFrameRef.current = requestAnimationFrame(tick);
   }, []);
 
-  const executeCompletionTween = useCallback(() => {
-    clearAllTimers();
-    if (isFinishingRef.current) return;
-    isFinishingRef.current = true;
+  const finishBootstrapSplash = useCallback(() => {
+    if (hasCompletedBootstrapRef.current || isFinishingSplashRef.current) return;
+    clearSplashTimers();
+    isFinishingSplashRef.current = true;
+    hasCompletedBootstrapRef.current = true;
 
     const startVal = currentProgressRef.current;
-    const duration = 150; // Always animate remaining percent straight to 100% within 150ms
+    const duration = 140;
     const tweenStart = Date.now();
 
     const tweenTick = () => {
       const elapsed = Date.now() - tweenStart;
       const t = Math.min(1, elapsed / duration);
-      // Quad ease-out: 1 - (1-t)^2
       const easeOut = 1 - Math.pow(1 - t, 2);
       const currentVal = startVal + (100 - startVal) * easeOut;
 
@@ -189,119 +184,123 @@ export const LoadingProvider: React.FC<LoadingProviderProps> = ({ children }) =>
       if (t < 1) {
         animationFrameRef.current = requestAnimationFrame(tweenTick);
       } else {
-        // 1. Progress = 100
         currentProgressRef.current = 100;
         setProgress(100);
 
-        // 2. Wait 120ms so user sees completed emerald bar & "100%"
         holdTimeoutRef.current = setTimeout(() => {
-          // 3. Set fade: true (opacity-0 transition-opacity duration-200)
           setIsFadingOut(true);
-
-          // 4. Set full-screen splash false after the 200ms fade duration ends
           fadeTimeoutRef.current = setTimeout(() => {
             setIsFullScreenSplash(false);
             setIsFadingOut(false);
             setProgress(0);
-            isFinishingRef.current = false;
-          }, 200);
-        }, 120);
+            isFinishingSplashRef.current = false;
+          }, 180);
+        }, 80);
       }
     };
 
     animationFrameRef.current = requestAnimationFrame(tweenTick);
-  }, [clearAllTimers]);
+  }, [clearSplashTimers]);
 
-  const finishLoading = useCallback(() => {
-    setIsDataLoading(false);
-    if (isFinishingRef.current) return;
-    executeCompletionTween();
-  }, [executeCompletionTween]);
+  // Bootstrap splash lifecycle: tied directly to AuthContext.isInitializing
+  useEffect(() => {
+    startTimeRef.current = Date.now();
+    currentProgressRef.current = 0;
+    runBootstrapPhysicsLoop();
 
-  // Fast top bar loader sweep for internal route changes and component fetches
+    return () => {
+      clearSplashTimers();
+    };
+  }, [runBootstrapPhysicsLoop, clearSplashTimers]);
+
+  useEffect(() => {
+    if (!isInitializing) {
+      finishBootstrapSplash();
+    }
+  }, [isInitializing, finishBootstrapSplash]);
+
+  // Complete the top navigation progress bar smoothly
+  const completeTopNavProgress = useCallback(() => {
+    if (topNavAnimRef.current !== null) cancelAnimationFrame(topNavAnimRef.current);
+    if (topNavTimerRef.current !== null) clearTimeout(topNavTimerRef.current);
+    if (topFailSafeRef.current !== null) clearTimeout(topFailSafeRef.current);
+
+    setTopProgress(100);
+    topNavTimerRef.current = setTimeout(() => {
+      setIsTopFading(true);
+      topNavTimerRef.current = setTimeout(() => {
+        setIsTopLoading(false);
+        setIsTopFading(false);
+        setTopProgress(0);
+      }, 150);
+    }, 80);
+  }, []);
+
+  // Fast, non-blocking top bar loader sweep for route transitions & active fetches
   const triggerTopNavProgress = useCallback(() => {
     if (topNavAnimRef.current !== null) cancelAnimationFrame(topNavAnimRef.current);
     if (topNavTimerRef.current !== null) clearTimeout(topNavTimerRef.current);
+    if (topFailSafeRef.current !== null) clearTimeout(topFailSafeRef.current);
 
     setIsTopLoading(true);
     setIsTopFading(false);
-    setTopProgress(0);
+    setTopProgress(12);
 
     const startTime = Date.now();
-    const duration = 180;
+    const duration = 220;
 
     const tick = () => {
       const elapsed = Date.now() - startTime;
       const t = Math.min(1, elapsed / duration);
       const easeOut = 1 - Math.pow(1 - t, 2);
-      const val = easeOut * 100;
+      const val = 12 + easeOut * 88;
 
       setTopProgress(val);
 
       if (t < 1) {
         topNavAnimRef.current = requestAnimationFrame(tick);
+      } else if (activeRequestsRef.current === 0) {
+        completeTopNavProgress();
       } else {
-        setTopProgress(100);
-        topNavTimerRef.current = setTimeout(() => {
-          setIsTopFading(true);
-          topNavTimerRef.current = setTimeout(() => {
-            setIsTopLoading(false);
-            setIsTopFading(false);
-            setTopProgress(0);
-          }, 150);
-        }, 80);
+        // Hold near 88% while data fetches remain active
+        setTopProgress(88);
       }
     };
 
     topNavAnimRef.current = requestAnimationFrame(tick);
-  }, []);
 
-  // Branded full-screen loader strictly for top-level route switches
-  const triggerTopLevelRouteTransition = useCallback((targetRoute: string) => {
-    clearAllTimers();
-    isFinishingRef.current = false;
-    startTimeRef.current = Date.now();
-    currentProgressRef.current = 0;
-    const cleanRouteName = targetRoute.replace('/', '').toUpperCase() || 'WORKSPACE';
-    customMessageRef.current = `Loading ${cleanRouteName}...`;
+    // Fail-safe so top bar never gets stuck if a caller forgets finishLoading
+    topFailSafeRef.current = setTimeout(() => {
+      activeRequestsRef.current = 0;
+      setIsDataLoading(false);
+      completeTopNavProgress();
+    }, 15000);
+  }, [completeTopNavProgress]);
 
-    setLoadingText(`Loading ${cleanRouteName}...`);
-    setProgress(0);
-    setIsFadingOut(false);
-    setIsFullScreenSplash(true);
-
-    runPhysicsLoop();
-
-    // Smooth snappy transition (250ms)
-    setTimeout(() => {
-      finishLoading();
-    }, 250);
-  }, [clearAllTimers, runPhysicsLoop, finishLoading]);
-
-  // startLoading: For standard fetches and mutations, runs non-intrusive top progress bar without blocking screen
+  // startLoading: Non-blocking top progress bar for async fetches (never locks screen)
   const startLoading = useCallback((customMessage?: string) => {
+    activeRequestsRef.current += 1;
     setIsDataLoading(true);
     if (customMessage) setLoadingText(customMessage);
     triggerTopNavProgress();
   }, [triggerTopNavProgress]);
 
-  // Initial page refresh trigger: fill quickly 0->60% in 200ms, then finish loading
+  // finishLoading: Decrements active request counter and completes top progress bar when 0
+  const finishLoading = useCallback(() => {
+    activeRequestsRef.current = Math.max(0, activeRequestsRef.current - 1);
+    if (activeRequestsRef.current === 0) {
+      setIsDataLoading(false);
+      completeTopNavProgress();
+    }
+  }, [completeTopNavProgress]);
+
   useEffect(() => {
-    setIsFullScreenSplash(true);
-    startTimeRef.current = Date.now();
-    currentProgressRef.current = 0;
-    setLoadingText('Initializing workspace...');
-    runPhysicsLoop();
-
-    const initialTimer = setTimeout(() => {
-      finishLoading();
-    }, 300);
-
     return () => {
-      clearTimeout(initialTimer);
-      clearAllTimers();
+      if (topNavAnimRef.current !== null) cancelAnimationFrame(topNavAnimRef.current);
+      if (topNavTimerRef.current !== null) clearTimeout(topNavTimerRef.current);
+      if (topFailSafeRef.current !== null) clearTimeout(topFailSafeRef.current);
     };
-  }, [runPhysicsLoop, finishLoading, clearAllTimers]);
+  }, []);
 
   return (
     <LoadingContext.Provider
@@ -312,27 +311,33 @@ export const LoadingProvider: React.FC<LoadingProviderProps> = ({ children }) =>
         loadingText,
         startLoading,
         finishLoading,
+        triggerTopNavProgress,
       }}
     >
-      <RouteLoadingWatcher
-        triggerTopNavProgress={triggerTopNavProgress}
-        triggerTopLevelRouteTransition={triggerTopLevelRouteTransition}
-      />
+      <RouteLoadingWatcher triggerTopNavProgress={triggerTopNavProgress} />
       {children}
-      {/* Sleek Top Horizontal Gradient Progress Bar for internal tab switches and data operations */}
+
+      {/* Sleek Theme-Aware Top Horizontal Progress Bar for route transitions & active data operations */}
       {isTopLoading && (
         <div
-          className={`fixed top-0 left-0 right-0 z-[999999] h-1 pointer-events-none transition-opacity duration-150 ${
+          role="progressbar"
+          aria-label="Page loading progress"
+          className={`fixed top-0 left-0 right-0 z-[999999] h-[3px] pointer-events-none transition-opacity duration-150 ${
             isTopFading ? 'opacity-0' : 'opacity-100'
           }`}
         >
           <div
-            className="h-full bg-gradient-to-r from-emerald-500 via-amber-500 to-orange-500 shadow-[0_0_12px_rgba(245,158,11,0.6)] transition-all duration-100 ease-out"
+            className={`h-full transition-all duration-150 ease-out ${
+              isDark
+                ? 'bg-gradient-to-r from-emerald-400 via-amber-400 to-orange-500 shadow-[0_0_10px_rgba(245,158,11,0.65)]'
+                : 'bg-gradient-to-r from-orange-500 via-amber-500 to-emerald-500 shadow-[0_0_8px_rgba(249,115,22,0.45)]'
+            }`}
             style={{ width: `${topProgress}%` }}
           />
         </div>
       )}
-      {/* Fullscreen Branded Splash Loader: Strictly scoped to initial boot, hard refreshes, and top-level route switches */}
+
+      {/* Fullscreen Branded Splash Loader: Strictly scoped to initial app bootstrap / auth hydration */}
       {(isFullScreenSplash || isFadingOut) && <BrandFullLoader />}
     </LoadingContext.Provider>
   );
@@ -345,4 +350,3 @@ export const useLoading = (): LoadingContextType => {
   }
   return context;
 };
-

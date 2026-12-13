@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
-import { useLoading } from '../contexts/LoadingContext';
+import { CardSkeleton } from '../components/ui/CardSkeleton';
 import { useNavigate } from 'react-router-dom';
 import api from '../lib/api';
 import {
@@ -149,12 +149,12 @@ export const Invoices: React.FC = () => {
   const { t } = useTranslation();
   const { theme } = useTheme();
   const { user: currentUser } = useAuth();
-  const { startLoading, finishLoading } = useLoading();
   const navigate = useNavigate();
   const isMobile = useIsMobile();
   const isDark = theme === 'dark';
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isDeletingInvoice, setIsDeletingInvoice] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -247,10 +247,7 @@ export const Invoices: React.FC = () => {
    * Fetches invoices from backend with 14-day rolling window hard cap.
    * Defensive client-side filtering guarantees older records are rejected before entering state.
    */
-  const fetchInvoicesHistory = useCallback(async (isInitial = true) => {
-    if (isInitial) {
-      startLoading('Loading invoice history & ledgers...');
-    }
+  const fetchInvoicesHistory = useCallback(async () => {
     try {
       setLoading(true);
       const cutoffStr = getInvoice14DayCutoff();
@@ -265,20 +262,17 @@ export const Invoices: React.FC = () => {
       toast.error('Failed to sync live server invoices');
     } finally {
       setLoading(false);
-      if (isInitial) {
-        finishLoading();
-      }
     }
-  }, [startLoading, finishLoading, getInvoice14DayCutoff]);
+  }, [getInvoice14DayCutoff]);
 
   useEffect(() => {
-    fetchInvoicesHistory(true);
+    fetchInvoicesHistory();
   }, [fetchInvoicesHistory]);
 
   // 🌟 Live Auto-Refresh Listener: වෙනත් තැනකදී balance එකක් update වූ විට ඉන්වොයිස් පිටුවද live sync වීම
   useEffect(() => {
     const handleLiveInvoiceSync = () => {
-      fetchInvoicesHistory(false);
+      fetchInvoicesHistory();
     };
     window.addEventListener('balance-updated', handleLiveInvoiceSync);
     return () => window.removeEventListener('balance-updated', handleLiveInvoiceSync);
@@ -422,6 +416,7 @@ export const Invoices: React.FC = () => {
 
   const handleConfirmDelete = async () => {
     if (!invoiceToDelete) return;
+    setIsDeletingInvoice(true);
     try {
       await api.delete(`/invoices/${invoiceToDelete.id}`);
       toast.success(`Invoice ${invoiceToDelete.invoiceNumber} deleted`);
@@ -431,6 +426,8 @@ export const Invoices: React.FC = () => {
     } catch (err) {
       toast.error('Failed to delete invoice');
       console.error('[Invoices] Delete failed:', err);
+    } finally {
+      setIsDeletingInvoice(false);
     }
   };
 
@@ -459,29 +456,33 @@ export const Invoices: React.FC = () => {
       </div>
 
       {/* Stats Cards — compact 4-col */}
-      <div className="grid grid-cols-4 gap-2">
-        {[
-          { label: t('invoices.totalInvoices', 'Total Invoices'), value: stats.total, icon: FileText, color: 'blue' },
-          { label: t('invoices.paidRevenue', 'Paid Revenue'), value: `Rs.${(stats.totalRevenue / 1000000).toFixed(1)}M`, icon: TrendingUp, color: 'green' },
-          { label: t('invoices.pending', 'Pending'), value: `Rs.${(stats.pendingAmount / 1000).toFixed(0)}K`, icon: Clock, color: 'yellow' },
-          { label: t('invoices.overdue', 'Overdue'), value: `Rs.${(stats.overdueAmount / 1000).toFixed(0)}K`, icon: AlertTriangle, color: 'red' },
-        ].map((item, i) => {
-          const Icon = item.icon;
-          return (
-            <div key={i} className={`p-3 rounded-lg border ${isDark ? 'bg-slate-800/30 border-slate-700/50' : 'bg-white border-slate-200 shadow-sm'}`}>
-              <div className="flex items-center gap-2">
-                <div className={`w-8 h-8 bg-${item.color}-500/10 rounded-lg flex items-center justify-center`}>
-                  <Icon className={`w-4 h-4 text-${item.color}-400`} />
-                </div>
-                <div>
-                  <p className={`text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>{item.value}</p>
-                  <p className={`text-[10px] ${isDark ? 'text-slate-500' : 'text-slate-500'}`}>{item.label}</p>
+      {loading && invoices.length === 0 ? (
+        <CardSkeleton count={4} />
+      ) : (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          {[
+            { label: t('invoices.totalInvoices', 'Total Invoices'), value: stats.total, icon: FileText, color: 'blue' },
+            { label: t('invoices.paidRevenue', 'Paid Revenue'), value: `Rs.${(stats.totalRevenue / 1000000).toFixed(1)}M`, icon: TrendingUp, color: 'green' },
+            { label: t('invoices.pending', 'Pending'), value: `Rs.${(stats.pendingAmount / 1000).toFixed(0)}K`, icon: Clock, color: 'yellow' },
+            { label: t('invoices.overdue', 'Overdue'), value: `Rs.${(stats.overdueAmount / 1000).toFixed(0)}K`, icon: AlertTriangle, color: 'red' },
+          ].map((item, i) => {
+            const Icon = item.icon;
+            return (
+              <div key={i} className={`p-3 rounded-lg border ${isDark ? 'bg-slate-800/30 border-slate-700/50' : 'bg-white border-slate-200 shadow-sm'}`}>
+                <div className="flex items-center gap-2">
+                  <div className={`w-8 h-8 bg-${item.color}-500/10 rounded-lg flex items-center justify-center`}>
+                    <Icon className={`w-4 h-4 text-${item.color}-400`} />
+                  </div>
+                  <div>
+                    <p className={`text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>{item.value}</p>
+                    <p className={`text-[10px] ${isDark ? 'text-slate-500' : 'text-slate-500'}`}>{item.label}</p>
+                  </div>
                 </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* 🌟 Responsive Collapsible Filter Bar — Full-Width Search + Status Select On Right */}
       <div className={`rounded-xl border transition-all duration-300 relative ${
@@ -1055,6 +1056,7 @@ export const Invoices: React.FC = () => {
         message={t('invoices.deleteMessage')}
         itemName={invoiceToDelete?.invoiceNumber}
         onConfirm={handleConfirmDelete}
+        isLoading={isDeletingInvoice}
         onCancel={() => setShowDeleteModal(false)}
       />
 
