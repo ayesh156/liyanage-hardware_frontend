@@ -15,6 +15,7 @@ import { ProductTable } from '../components/ProductTable';
 import { ProductFormModal } from '../components/ProductFormModal';
 import { TableSkeleton } from '../components/ui/TableSkeleton';
 import { CardSkeleton } from '../components/ui/CardSkeleton';
+import { formatExactRupees, formatCroresLabel } from '../lib/formatCurrency';
 
 export const Products: React.FC = () => {
   const { t } = useTranslation();
@@ -85,30 +86,87 @@ export const Products: React.FC = () => {
 
       {/* Stats Cards — synchronized with actual inventory hydration */}
       {isInventoryLoading ? (
-        <CardSkeleton count={4} />
+        <CardSkeleton
+          count={4}
+          className="grid-cols-2 sm:grid-cols-3 lg:grid-cols-[1fr_1fr_1fr_1.9fr] gap-2"
+        />
       ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-[1fr_1fr_1fr_1.9fr] gap-2">
           {[
-            { label: 'Total Items', value: stats.total, icon: Box, color: 'blue' },
-            { label: 'Low Stock', value: stats.lowStock, icon: AlertTriangle, color: 'yellow' },
-            { label: 'Out of Stock', value: stats.outOfStock, icon: XCircle, color: 'red' },
-            { label: 'Inventory Value', value: `Rs.${(stats.totalValue / 1000000).toFixed(1)}M`, icon: BarChart3, color: 'green' },
+            {
+              label: t('products.totalItems'),
+              value: stats.total.toLocaleString('en-US'),
+              icon: Box,
+              iconBg: 'bg-blue-500/10',
+              iconText: isDark ? 'text-blue-400' : 'text-blue-600',
+            },
+            {
+              label: t('products.lowStock'),
+              value: stats.lowStock.toLocaleString('en-US'),
+              icon: AlertTriangle,
+              iconBg: 'bg-yellow-500/10',
+              iconText: isDark ? 'text-yellow-400' : 'text-yellow-600',
+            },
+            {
+              label: t('products.outOfStock'),
+              value: stats.outOfStock.toLocaleString('en-US'),
+              icon: XCircle,
+              iconBg: 'bg-red-500/10',
+              iconText: isDark ? 'text-red-400' : 'text-red-600',
+            },
           ].map((item, i) => {
             const Icon = item.icon;
             return (
-              <div key={i} className={`p-3 rounded-lg border ${isDark ? 'bg-slate-800/30 border-slate-700/50' : 'bg-white border-slate-200 shadow-sm'}`}>
-                <div className="flex items-center gap-2">
-                  <div className={`w-8 h-8 bg-${item.color}-500/10 rounded-lg flex items-center justify-center`}>
-                    <Icon className={`w-4 h-4 text-${item.color}-400`} />
+              <div
+                key={i}
+                className={`p-3 rounded-lg border flex items-center ${isDark ? 'bg-slate-800/30 border-slate-700/50' : 'bg-white border-slate-200 shadow-sm'}`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className={`w-8 h-8 ${item.iconBg} rounded-lg flex items-center justify-center shrink-0`}>
+                    <Icon className={`w-4 h-4 ${item.iconText}`} />
                   </div>
-                  <div>
-                    <p className={`text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>{item.value}</p>
-                    <p className={`text-[10px] ${isDark ? 'text-slate-500' : 'text-slate-500'}`}>{item.label}</p>
+                  <div className="min-w-0">
+                    <p className={`text-lg font-bold tabular-nums leading-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                      {item.value}
+                    </p>
+                    <p className="text-[10px] text-slate-500 truncate">{item.label}</p>
                   </div>
                 </div>
               </div>
             );
           })}
+
+          {/* Widened Inventory Value KPI Card — Exact Rupees + Bilingual Crores */}
+          <div
+            className={`col-span-2 sm:col-span-3 lg:col-span-1 p-3 rounded-lg border flex items-center ${isDark ? 'bg-slate-800/30 border-slate-700/50' : 'bg-white border-slate-200 shadow-sm'}`}
+          >
+            <div className="flex items-center gap-2.5 min-w-0 w-full">
+              <div className="w-8 h-8 bg-green-500/10 rounded-lg flex items-center justify-center shrink-0">
+                <BarChart3 className={`w-4 h-4 ${isDark ? 'text-green-400' : 'text-green-600'}`} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p
+                  className={`font-mono font-bold tabular-nums whitespace-nowrap text-lg sm:text-xl xl:text-2xl leading-tight ${isDark ? 'text-white' : 'text-slate-900'}`}
+                >
+                  {formatExactRupees(stats.totalValue)}
+                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={`inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium tabular-nums whitespace-nowrap border ${
+                      isDark
+                        ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
+                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    }`}
+                  >
+                    {formatCroresLabel(stats.totalValue, t)}
+                  </span>
+                  <span className="text-[10px] text-slate-500 whitespace-nowrap">
+                    {t('products.inventoryValue')}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
